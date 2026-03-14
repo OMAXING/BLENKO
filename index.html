@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Batch Request Workflow</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F0EDE8;
+    --surface: #FAFAF8;
+    --border: #D4CFC8;
+    --text: #1A1A18;
+    --text-muted: #6B6860;
+    --lane-label-w: 140px;
+    --status-h: 36px;
+    --lane-h: 110px;
+    --node-h: 44px;
+    --col-w: 220px;
+
+    --c-supervisor: #1D4ED8;
+    --c-supervisor-bg: #EFF6FF;
+    --c-supervisor-border: #BFDBFE;
+
+    --c-operator: #B45309;
+    --c-operator-bg: #FFFBEB;
+    --c-operator-border: #FDE68A;
+
+    --c-lehr: #065F46;
+    --c-lehr-bg: #ECFDF5;
+    --c-lehr-border: #A7F3D0;
+
+    --c-grinding: #6D28D9;
+    --c-grinding-bg: #F5F3FF;
+    --c-grinding-border: #DDD6FE;
+
+    --c-warehouse: #9F1239;
+    --c-warehouse-bg: #FFF1F2;
+    --c-warehouse-border: #FECDD3;
+
+    --c-decision: #374151;
+    --c-decision-bg: #F9FAFB;
+    --c-decision-border: #9CA3AF;
+  }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 32px 24px 48px;
+  }
+
+  header {
+    margin-bottom: 28px;
+  }
+
+  header h1 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  header p {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .diagram-wrapper {
+    overflow-x: auto;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+
+  .diagram {
+    min-width: 900px;
+    width: max-content;
+  }
+
+  /* Status header row */
+  .status-row {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .status-row .corner {
+    width: var(--lane-label-w);
+    min-width: var(--lane-label-w);
+    border-right: 1px solid var(--border);
+    background: #EDEBE6;
+  }
+
+  .status-cell {
+    width: var(--col-w);
+    min-width: var(--col-w);
+    height: var(--status-h);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-right: 1px dashed var(--border);
+    background: #F5F3EE;
+  }
+  .status-cell:last-child { border-right: none; }
+
+  /* Lane rows */
+  .lane {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    min-height: var(--lane-h);
+  }
+  .lane:last-child { border-bottom: none; }
+
+  .lane-label {
+    width: var(--lane-label-w);
+    min-width: var(--lane-label-w);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-right: 1px solid var(--border);
+    padding: 12px 8px;
+    background: #F5F3EE;
+  }
+
+  .lane-label span {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    color: var(--text-muted);
+  }
+
+  .lane-content {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    padding: 0;
+    position: relative;
+  }
+
+  /* Columns inside lane */
+  .col {
+    width: var(--col-w);
+    min-width: var(--col-w);
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-right: 1px dashed var(--border);
+    padding: 12px 16px;
+    position: relative;
+  }
+  .col:last-child { border-right: none; }
+  .col.empty {}
+
+  /* Nodes */
+  .node {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1.5px solid;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.35;
+    max-width: 160px;
+    position: relative;
+    z-index: 2;
+    cursor: default;
+    transition: box-shadow 0.15s, transform 0.15s;
+  }
+  .node:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.10);
+    transform: translateY(-1px);
+  }
+
+  .node.terminal {
+    border-radius: 22px;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+  }
+
+  .node.decision {
+    transform: rotate(45deg);
+    width: 72px;
+    height: 72px;
+    padding: 0;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .node.decision span {
+    display: block;
+    transform: rotate(-45deg);
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.2;
+    max-width: 58px;
+  }
+  .node.decision:hover {
+    transform: rotate(45deg) translateY(-1px);
+  }
+
+  /* Role colors */
+  .node.supervisor {
+    background: var(--c-supervisor-bg);
+    border-color: var(--c-supervisor-border);
+    color: var(--c-supervisor);
+  }
+  .node.operator {
+    background: var(--c-operator-bg);
+    border-color: var(--c-operator-border);
+    color: var(--c-operator);
+  }
+  .node.lehr {
+    background: var(--c-lehr-bg);
+    border-color: var(--c-lehr-border);
+    color: var(--c-lehr);
+  }
+  .node.grinding {
+    background: var(--c-grinding-bg);
+    border-color: var(--c-grinding-border);
+    color: var(--c-grinding);
+  }
+  .node.warehouse {
+    background: var(--c-warehouse-bg);
+    border-color: var(--c-warehouse-border);
+    color: var(--c-warehouse);
+  }
+  .node.neutral {
+    background: var(--c-decision-bg);
+    border-color: var(--c-decision-border);
+    color: var(--c-decision);
+  }
+
+  /* Arrows using SVG overlay */
+  .arrows-layer {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 1;
+  }
+
+  .arr {
+    fill: none;
+    stroke: #9CA3AF;
+    stroke-width: 1.5;
+    marker-end: url(#arrowhead);
+  }
+  .arr-label {
+    font-size: 10px;
+    fill: #6B7280;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 500;
+  }
+
+  /* Multi-node row layout */
+  .col-multi {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+
+  /* Inline arrow between nodes in same lane */
+  .inline-arrow {
+    display: flex;
+    align-items: center;
+    color: #9CA3AF;
+    padding: 0 4px;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  /* Legend */
+  .legend {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .legend-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    border: 1.5px solid;
+    flex-shrink: 0;
+  }
+
+  .tip {
+    margin-top: 16px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: 'IBM Plex Mono', monospace;
+    opacity: 0.7;
+  }
+
+  /* Wider columns for multi-node lanes */
+  .col.wide {
+    width: calc(var(--col-w) * 2);
+    min-width: calc(var(--col-w) * 2);
+    justify-content: flex-start;
+    padding-left: 20px;
+    gap: 0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>High Level Batch Request Workflow</h1>
+  <p>Manufacturing process · 2 roles · 5 stages</p>
+</header>
+
+<div class="diagram-wrapper">
+  <div class="diagram">
+
+    <!-- Status header -->
+    <div class="status-row">
+      <div class="corner"></div>
+      <div class="status-cell">Scheduling</div>
+      <div class="status-cell">In Progress</div>
+      <div class="status-cell">Review</div>
+      <div class="status-cell">Production</div>
+      <div class="status-cell">Completed</div>
+    </div>
+
+    <!-- Lane 1: Production Supervisor -->
+    <div class="lane" style="min-height: 100px;">
+      <div class="lane-label" style="background: #EEF2FF;">
+        <span style="color: var(--c-supervisor);">Production Supervisor</span>
+      </div>
+      <div class="lane-content">
+        <!-- Scheduling col: 3 nodes inline -->
+        <div class="col wide" style="width: calc(var(--col-w) * 1.5); min-width: calc(var(--col-w) * 1.5);">
+          <div style="display:flex; align-items:center; gap:0;">
+            <div class="node supervisor terminal">New Batch Request</div>
+            <div class="inline-arrow">→</div>
+            <div class="node supervisor">Select Furnace &amp; Color</div>
+            <div class="inline-arrow">→</div>
+            <div class="node supervisor">Enter Qty / Weight</div>
+          </div>
+        </div>
+        <!-- In Progress col: submit -->
+        <div class="col">
+          <div class="node supervisor">Submit for Approval</div>
+        </div>
+        <!-- Review col: empty -->
+        <div class="col empty"></div>
+        <!-- Production col: empty -->
+        <div class="col empty"></div>
+        <!-- Completed col: empty -->
+        <div class="col empty"></div>
+      </div>
+    </div>
+
+    <!-- Lane 2: Hot Shop / Operator -->
+    <div class="lane" style="min-height: 110px; background: #FFFDF7;">
+      <div class="lane-label" style="background: #FFFBEB;">
+        <span style="color: var(--c-operator);">Hot Shop / Operator</span>
+      </div>
+      <div class="lane-content">
+        <!-- Scheduling: empty -->
+        <div class="col wide" style="width: calc(var(--col-w) * 1.5); min-width: calc(var(--col-w) * 1.5);"></div>
+        <!-- In Progress: decision + charges -->
+        <div class="col" style="flex-direction: column; gap: 8px; justify-content: center; align-items: center;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <div class="node neutral decision"><span>Approve?</span></div>
+            <div style="display:flex; flex-direction:column; gap:4px; margin-left: 8px;">
+              <div style="font-size:10px; color: #6B7280; font-weight:600;">Yes ↓</div>
+            </div>
+          </div>
+          <div style="font-size:10px; color: #9CA3AF; margin-top: -2px;">No → On Hold</div>
+        </div>
+        <!-- Review: Add charges -->
+        <div class="col">
+          <div class="node operator">Add Charges</div>
+        </div>
+        <!-- Production: -->
+        <div class="col">
+          <div class="node operator">Produce Items</div>
+        </div>
+        <!-- Completed: empty -->
+        <div class="col empty"></div>
+      </div>
+    </div>
+
+    <!-- Lane 3: QA / Lehr -->
+    <div class="lane" style="min-height: 110px;">
+      <div class="lane-label" style="background: #ECFDF5;">
+        <span style="color: var(--c-lehr);">QA / Lehr</span>
+      </div>
+      <div class="lane-content">
+        <div class="col wide" style="width: calc(var(--col-w) * 1.5); min-width: calc(var(--col-w) * 1.5);"></div>
+        <div class="col empty"></div>
+        <div class="col empty"></div>
+        <!-- Production: 1st QA -->
+        <div class="col">
+          <div class="node lehr">Perform 1st QA Grading</div>
+        </div>
+        <!-- Completed: -->
+        <div class="col">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="node neutral decision"><span>Grinding needed?</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lane 4: Grinding -->
+    <div class="lane" style="min-height: 110px; background: #FDFBFF;">
+      <div class="lane-label" style="background: #F5F3FF;">
+        <span style="color: var(--c-grinding);">Grinding</span>
+      </div>
+      <div class="lane-content">
+        <div class="col wide" style="width: calc(var(--col-w) * 1.5); min-width: calc(var(--col-w) * 1.5);"></div>
+        <div class="col empty"></div>
+        <div class="col empty"></div>
+        <div class="col empty"></div>
+        <!-- Completed: -->
+        <div class="col">
+          <div style="display:flex; align-items:center; gap:0;">
+            <div class="node grinding">Perform Grinding</div>
+            <div class="inline-arrow">→</div>
+            <div class="node grinding">Transfer to Warehouse</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lane 5: Warehouse -->
+    <div class="lane" style="min-height: 110px;">
+      <div class="lane-label" style="background: #FFF1F2;">
+        <span style="color: var(--c-warehouse);">Warehouse</span>
+      </div>
+      <div class="lane-content">
+        <div class="col wide" style="width: calc(var(--col-w) * 1.5); min-width: calc(var(--col-w) * 1.5);"></div>
+        <div class="col empty"></div>
+        <div class="col empty"></div>
+        <div class="col empty"></div>
+        <!-- Completed: -->
+        <div class="col">
+          <div style="display:flex; align-items:center; gap:0;">
+            <div class="node warehouse">Perform 2nd QA Grading</div>
+            <div class="inline-arrow">→</div>
+            <div class="node neutral decision"><span>Order or Shelf?</span></div>
+            <div class="inline-arrow">→</div>
+            <div class="node warehouse terminal">Process Completed</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- .diagram -->
+</div><!-- .diagram-wrapper -->
+
+<div class="legend">
+  <span class="legend-title">Roles</span>
+  <div class="legend-item">
+    <div class="legend-dot" style="background: var(--c-supervisor-bg); border-color: var(--c-supervisor-border);"></div>
+    <span style="color: var(--c-supervisor);">Production Supervisor</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background: var(--c-operator-bg); border-color: var(--c-operator-border);"></div>
+    <span style="color: var(--c-operator);">Hot Shop / Operator</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background: var(--c-lehr-bg); border-color: var(--c-lehr-border);"></div>
+    <span style="color: var(--c-lehr);">QA / Lehr</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background: var(--c-grinding-bg); border-color: var(--c-grinding-border);"></div>
+    <span style="color: var(--c-grinding);">Grinding</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background: var(--c-warehouse-bg); border-color: var(--c-warehouse-border);"></div>
+    <span style="color: var(--c-warehouse);">Warehouse</span>
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background: var(--c-decision-bg); border-color: var(--c-decision-border);"></div>
+    <span>Decision</span>
+  </div>
+</div>
+
+<p class="tip">// To update: share this file and describe the changes needed.</p>
+
+</body>
+</html>
